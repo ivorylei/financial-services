@@ -4,7 +4,7 @@ Lint all plugin + managed-agent manifests and verify cross-file references.
 
 Checks:
   1. Every *.yaml under managed-agents/ parses.
-  2. Every plugin.json / marketplace.json / steering-examples.json parses.
+  2. Every plugin.json / marketplace.json / steering-examples.json / .mcp.json parses.
   3. Every <vertical>/agents/*.md has valid YAML frontmatter with name + description.
   4. Every system.file, skills[].path, callable_agents[].manifest in agent.yaml
      and subagent yamls resolves to an existing file/dir.
@@ -79,14 +79,25 @@ json_globs = [
     ".claude-plugin/marketplace.json",
     "plugins/**/.claude-plugin/plugin.json",
     "managed-agent-cookbooks/*/steering-examples.json",
+    "plugins/**/.mcp.json",
 ]
 for pat in json_globs:
     for jf in sorted(ROOT.glob(pat)):
         checked += 1
         try:
-            json.loads(jf.read_text())
+            data = json.loads(jf.read_text())
         except json.JSONDecodeError as e:
             err(f"JSON parse: {rel(jf)}: {e}")
+            continue
+        # .mcp.json: every server needs a type + url so connectors actually load.
+        if jf.name == ".mcp.json":
+            servers = data.get("mcpServers")
+            if not isinstance(servers, dict):
+                err(f"mcp: {rel(jf)}: missing 'mcpServers' object")
+                continue
+            for name, spec in servers.items():
+                if not isinstance(spec, dict) or "type" not in spec or "url" not in spec:
+                    err(f"mcp: {rel(jf)}: server '{name}' missing type/url")
 
 # --- 3. agent.md frontmatter -----------------------------------------------
 for md in sorted(PLUGINS.glob("agent-plugins/*/agents/*.md")):
